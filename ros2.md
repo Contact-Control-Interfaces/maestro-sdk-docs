@@ -33,11 +33,18 @@ The node only carries haptic commands to the glove. Read [What the node does not
 | Jazzy Jalisco | 24.04 | Primary target |
 | Humble Hawksbill | 22.04 | Supported until its end of life, May 2027 |
 
-Architecture: x86-64 only.
+Both run on x86-64 and on ARM64. On an NVIDIA Jetson, the JetPack version decides which one applies:
+
+| Jetson | Ubuntu | ROS 2 |
+|---|---|---|
+| Thor, or Orin on JetPack 7.2 | 24.04 | Jazzy |
+| Orin on JetPack 6 | 22.04 | Humble |
+
+The packages are built and tested on ARM64, but the node has not been run on a Jetson yet.
 
 The glove node and the processes that publish to it must run the same ROS 2 distribution. Humble and Jazzy processes often see each other, but ROS does not support mixing them, and Jazzy advertises type hashes (a fingerprint of each message definition) that Humble does not. If your robot stack runs Jazzy, run the Jazzy build.
 
-The node does not depend on a particular RMW (the middleware ROS 2 uses to carry messages between processes). It is tested under `rmw_fastrtps_cpp`, the default on both distros, and `rmw_cyclonedds_cpp`. Both are DDS implementations; DDS is the publish and subscribe standard those RMWs are built on.
+The node does not depend on a particular RMW (the middleware ROS 2 uses to carry messages between processes). On x86-64 it is tested under `rmw_fastrtps_cpp`, the default on both distros, and `rmw_cyclonedds_cpp`; on ARM64, under `rmw_fastrtps_cpp` only. Both are DDS implementations; DDS is the publish and subscribe standard those RMWs are built on.
 
 ## Installing
 
@@ -85,7 +92,7 @@ The archive also contains `BUILD_INFO.txt`, which gives the version and the comm
 
 The node's default driver writes to the glove through the `contactci` Python binding, which loads the Contact CI Core library, `libccic.so`, and talks to the Contact CI Linux service. None of these is a ROS package. On the machine the node runs on:
 
-- The Linux service is installed and running, with the glove connected to it. It is the `contactci-service` package in a Contact CI for Linux release; take the files for the machine's Ubuntu release.
+- The Linux service is installed and running, with the glove connected to it. It is the `contactci-service` package in a Contact CI for Linux release; take the files for the machine's Ubuntu release and processor (`amd64` for x86-64, `arm64` for a Jetson).
 - `libccic.so.3` is where the dynamic loader finds it, or the environment variable `CONTACTCI_LIBRARY` holds its path. It is in the `libcontactci-core3` package of the same release. Install the service and Core from one release: a mismatched pair refuses to connect.
 - The user that runs the node is in the `contactci` group, which the service package creates. A user outside the group is refused access to the service:
 
