@@ -24,13 +24,14 @@ The node only carries haptic commands to the glove. Read [What the node does not
 - [Clocks](#clocks)
 - [What the node does not provide](#what-the-node-does-not-provide)
 - [Diagnostics](#diagnostics)
+- [Support](#support)
 - [Licence](#licence)
 
 ## Supported platforms
 
 | ROS 2 | Ubuntu | Status |
 |---|---|---|
-| Jazzy Jalisco | 24.04 | Primary target |
+| Jazzy Jalisco | 24.04 | Primary target; supported until its end of life, May 2029 |
 | Humble Hawksbill | 22.04 | Supported until its end of life, May 2027 |
 
 Both run on x86-64 and on ARM64. On an NVIDIA Jetson, the JetPack version decides which one applies:
@@ -84,7 +85,7 @@ Contact CI provides each release as a source archive, `contactci-ros2_<version>.
    source ~/contactci_ws/install/setup.bash
    ```
 
-The archive also contains `BUILD_INFO.txt`, which gives the version and the commit the archive was built from. Quote both when you report a problem; the node reports the same two when it runs (see [Diagnostics](#diagnostics)).
+The archive also contains `BUILD_INFO.txt`, which gives the version and the commit the archive was built from. Send it when you report a problem (see [Support](#support)); the node reports the same two when it runs (see [Diagnostics](#diagnostics)).
 
 **Upgrading.** Delete `~/contactci_ws/src/contactci-ros2-*` and the `build`, `install` and `log` directories of the workspace, then repeat steps 2 and 3 with the new archive.
 
@@ -428,6 +429,32 @@ and gives the same on `/diagnostics`, so a bag that includes `/diagnostics` keep
 | `toolchain` | The ROS distro and the Python version the node runs on |
 
 A release archive carries this record in `BUILD_INFO.txt`. A build that has no record still works; the node then reports `unknown` for what it cannot know.
+
+## Support
+
+Report a problem to support@contactci.co, and include:
+
+- **`BUILD_INFO.txt`** from the archive. After [Installing](#installing) it is in `~/contactci_ws/src/contactci-ros2-<version>/`.
+- **The ROS distro and the Ubuntu version.** `echo $ROS_DISTRO` and `lsb_release -ds` print them.
+- **The node's `/diagnostics` output.** While the problem is present, in a terminal where the workspace is sourced, save a few seconds of it, then stop it with Ctrl-C:
+
+  ```bash
+  ros2 topic echo /diagnostics > diagnostics.txt
+  ```
+
+- **The node log from when the problem happened.** Every ROS 2 process writes its log to a new file in `~/.ros/log` (or in `$ROS_LOG_DIR`, if you set it) each time it starts. This lists the glove node's log files, newest first; send the one from the run in which the problem happened:
+
+  ```bash
+  ls -t $(grep -l 'contactci_ros version' ~/.ros/log/*.log)
+  ```
+
+- **The glove's firmware version.** The node cannot read it yet. The Linux service logs it each time a glove connects:
+
+  ```bash
+  journalctl -u contactci | grep 'firmware:'
+  ```
+
+Each ROS distro is supported until its upstream end of life and no longer: Humble until May 2027, Jazzy until May 2029. Fixes arrive only in a new release, and only the latest release is supported: older releases get no fixes. These terms are the same on x86-64 and on ARM64.
 
 ## Licence
 
