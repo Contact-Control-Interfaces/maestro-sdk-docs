@@ -288,7 +288,7 @@ The complete desired haptic state for one glove. You publish this on `command`.
 | `config_id` | `string` | Bounded configuration identifier |
 | `origin_ids` | `string[]` | IDs of the robot contact samples that caused this command |
 
-**`source_id` and `sequence`.** Use a new `source_id` every time your publisher starts, for example its node name followed by its start time. The node remembers the highest `sequence` it has seen from each `source_id` from `configure` until `cleanup`, so a publisher that restarts under its old `source_id` and counts from 0 again has every command rejected until its count passes the old one. A publisher that cannot change its `source_id` must carry its `sequence` on across the restart.
+**`source_id` and `sequence`.** Use a new `source_id` every time your publisher starts, for example its node name followed by its start time. The node remembers the highest `sequence` it has seen from each `source_id` from `configure` until `cleanup`, so a publisher that restarts under its old `source_id` and counts from 0 again has every command rejected until its count passes the old one. There is one exception: when the node already tracks 64 `source_id`s and a command arrives from a new one, it forgets the `source_id` that has been silent longest, provided that one has been silent for at least 60 seconds (or for twice `max_command_age_ms`, if that is longer); see [Commands the node rejects](#commands-the-node-rejects). A forgotten `source_id` starts afresh: its next command is not compared with any earlier `sequence`. With fewer than 64 `source_id`s, or before that wait has passed, nothing is forgotten, however long a publisher has been silent. A publisher that cannot change its `source_id` must carry its `sequence` on across the restart.
 
 ### HapticApplied
 
@@ -361,7 +361,7 @@ A command is rejected when:
 - it asks for force while `force_enabled` is false, or for more than `max_force_amplitude`. A force above the limit is rejected, not reduced to it;
 - it asks for vibration effect 0, for an effect code above 123, or for one that is not in `allowed_vibration_effects`;
 - it asks for a vibration effect without the play-once bit (128) in `vibration_modifier` while `allow_repeating_vibration` is false;
-- its `sequence` is not higher than the highest the node has seen from that `source_id` since `configure`;
+- its `sequence` is not higher than the highest the node has seen from that `source_id` since `configure`, or since the node last forgot that `source_id` to make room for a new one (see the 64 `source_id` rule above);
 - `hold` is negative;
 - it is stale or future-dated.
 
