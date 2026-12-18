@@ -7,7 +7,9 @@ Contact CI provides two ROS 2 packages for driving a Maestro glove from your own
 
 The node only carries haptic commands to the glove. Read [What the node does not provide](#what-the-node-does-not-provide) before you design around it.
 
-**Status:** the packages build and pass their tests on both supported distros, but they have not yet been run against a real glove. Every test so far uses a fake driver.
+**Only the IPN glove is supported.** At `configure` the node reads the glove's product line (the glove model the Linux service reports, such as IPN or EP) and refuses any glove that is not an IPN, an EP included. The IPN must also run firmware that turns the glove off when the computer stops talking to it. No such firmware has been released yet, and the node cannot read the firmware version, so it does not check this.
+
+**Status:** not released yet, and not yet run on an IPN glove. The packages build and pass their tests on both supported distros; every test uses a fake driver. On 17 December 2026, before it began refusing other gloves, the node ran on one EP glove over Bluetooth, vibration only, on x86-64 with Jazzy. It has not run on an IPN glove, with force output, or on a Jetson.
 
 ## Contents
 
@@ -49,7 +51,7 @@ The node does not depend on a particular RMW (the middleware ROS 2 uses to carry
 
 ## Installing
 
-Contact CI provides each release as a source archive, `contactci-ros2_<version>.tar.gz`, together with a checksum file, `SHA256SUMS.txt`. There are no `.deb` packages of the ROS packages: you build the archive on the machine that runs the node, with two standard ROS 2 tools:
+Each release of the packages is a source archive, `contactci-ros2_<version>.tar.gz`, with a checksum file, `SHA256SUMS.txt`. They will be delivered in the [Contact CI for Linux release](https://github.com/Contact-Control-Interfaces/linux-installer/releases), next to the Linux service and Core, which anyone can download. No release carries the archive yet. There are no `.deb` packages of the ROS packages: you build the archive on the machine that runs the node, with two standard ROS 2 tools:
 
 - `rosdep` installs the system packages that ROS packages depend on.
 - `colcon` builds ROS packages. It builds in a workspace: a directory whose `src` subdirectory holds the package sources, and into which `colcon` writes `build`, `install` and `log` directories.
@@ -93,7 +95,8 @@ The archive also contains `BUILD_INFO.txt`, which gives the version and the comm
 
 The node's default driver writes to the glove through the `contactci` Python binding, which loads the Contact CI Core library, `libccic.so`, and talks to the Contact CI Linux service. None of these is a ROS package. On the machine the node runs on:
 
-- The Linux service is installed and running, with the glove connected to it. It is the `contactci-service` package in a Contact CI for Linux release; take the files for the machine's Ubuntu release and processor (`amd64` for x86-64, `arm64` for a Jetson).
+- The glove is an IPN, with firmware that turns it off when the computer stops talking to it (not released yet). `configure` refuses any other glove; it cannot check the firmware.
+- The Linux service is installed and running, with the glove connected to it. It is the `contactci-service` package in a [Contact CI for Linux release](https://github.com/Contact-Control-Interfaces/linux-installer/releases); take the files for the machine's Ubuntu release and processor (`amd64` for x86-64, `arm64` for a Jetson).
 - `libccic.so.3` is where the dynamic loader finds it, or the environment variable `CONTACTCI_LIBRARY` holds its path. It is in the `libcontactci-core3` package of the same release. Install the service and Core from one release: a mismatched pair refuses to connect.
 - The user that runs the node is in the `contactci` group, which the service package creates. A user outside the group is refused access to the service:
 
@@ -101,17 +104,21 @@ The node's default driver writes to the glove through the `contactci` Python bin
   sudo usermod -aG contactci $USER    # then log out and back in
   ```
 
-- The `contactci` Python package is importable by the system Python that ROS uses. Contact CI builds it as the `python3-contactci` package, which is not in a release yet. To check:
+- The `contactci` Python package is importable by the system Python that ROS uses. It is the `python3-contactci` package, published with Core from version 3.0.4: it is in a Contact CI for Linux release whose Core is 3.0.4 or later, and on the [Core release page](https://github.com/Contact-Control-Interfaces/legacycore/releases). It depends on the `libcontactci-core3` of exactly the same version, so take both files from one release, for the machine's Ubuntu release and processor, and install them together. For Ubuntu 24.04 on x86-64:
 
   ```bash
+  sudo apt install ./libcontactci-core3_3.0.4_ubuntu24.04_amd64.deb \
+                   ./python3-contactci_3.0.4_ubuntu24.04_amd64.deb
   python3 -c "import contactci"
   ```
 
-Without these the node still starts, but `configure` fails and the node logs the reason.
+  Nothing goes on `PYTHONPATH`, and `pip` is not involved.
+
+Without these the node still starts, but `configure` fails; the node logs the reason and reports it on `/diagnostics`.
 
 ## Trying the node without a glove
 
-Set `driver: fake` in the parameter file (see [Parameters](#parameters)). The node then opens no glove and needs neither the Python binding nor the Linux service: commands are accepted and echoed on the `applied` topic, and nothing moves. The node logs a warning when the fake driver is in use.
+Set `driver: fake` in the parameter file (see [Parameters](#parameters)). The node then opens no glove and needs neither the Python binding nor the Linux service: commands are accepted and echoed on the `applied` topic, and nothing moves. The node logs a warning when the fake driver is in use. On `/diagnostics` the fake driver reports product line `IPN`, so `configure` accepts it; the `driver` value, `FakeGloveDriver`, says that no glove is driven.
 
 ## Running the glove node
 
@@ -142,6 +149,8 @@ ros2 topic echo /maestro/right/glove/applied
 ```
 
 The node now accepts commands on `/maestro/right/glove/command`.
+
+If `configure` fails, the node logs the reason and gives it on `/diagnostics`, for example a required parameter that is not set, no glove connected on that side, or a glove that is not an IPN. See [Diagnostics](#diagnostics).
 
 To turn every finger off at any time:
 
@@ -279,7 +288,7 @@ The complete desired haptic state for one glove. You publish this on `command`.
 | `config_id` | `string` | Bounded configuration identifier |
 | `origin_ids` | `string[]` | IDs of the robot contact samples that caused this command |
 
-**`source_id` and `sequence`.** Use a new `source_id` every time your publisher starts, for example its node name followed by its start time. The node remembers the highest `sequence` it has seen from each `source_id` from `configure` until `cleanup`, so a publisher that restarts under its old `source_id` and counts from 0 again has every command rejected until its count passes the old one. A publisher that cannot change its `source_id` must carry its `sequence` on across the restart.
+**`source_id` and `sequence`.** Use a new `source_id` every time your publisher starts, for example its node name followed by its start time. The node remembers the highest `sequence` it has seen from each `source_id` from `configure` until `cleanup`, so a publisher that restarts under its old `source_id` and counts from 0 again has every command rejected until its count passes the old one. There is one exception: when the node already tracks 64 `source_id`s and a command arrives from a new one, it forgets the `source_id` that has been silent longest, provided that one has been silent for at least 60 seconds (or for twice `max_command_age_ms`, if that is longer); see [Commands the node rejects](#commands-the-node-rejects). A forgotten `source_id` starts afresh: its next command is not compared with any earlier `sequence`. With fewer than 64 `source_id`s, or before that wait has passed, nothing is forgotten, however long a publisher has been silent. A publisher that cannot change its `source_id` must carry its `sequence` on across the restart.
 
 ### HapticApplied
 
@@ -305,7 +314,7 @@ ros2 interface show contactci_msgs/msg/HapticCommand
 
 ## Parameters
 
-Set these in the parameter file. The node reads them at `configure`; they cannot be changed while it is active.
+Set these in the parameter file. The node reads them at `configure`, and from then until `cleanup` it refuses a change to any of them.
 
 | Parameter | Type | Default | Notes |
 |---|---|---|---|
@@ -345,13 +354,14 @@ A rejected command changes nothing. It is not written to the glove and not echoe
 A command is rejected when:
 
 - `schema_version` is not `1`, `side` is not this node's glove, or `source_id` is empty;
+- it comes from a new `source_id` while the node already tracks 64 others and none of them has been silent for 60 seconds (or for twice `max_command_age_ms`, if that is longer). If one has, the node forgets the one silent longest, with its `sequence`, to make room;
 - a finger is listed twice, or a `finger`, `force_mode` or `vibration_mode` is out of range;
 - it uses a reserved mode, `FORCE_POSITION` or `VIBRATION_AMPLITUDE`;
 - `force_value` or `vibration_amplitude` is NaN, infinite or outside [0, 1], or any field of a force or vibration that is off is not zero;
 - it asks for force while `force_enabled` is false, or for more than `max_force_amplitude`. A force above the limit is rejected, not reduced to it;
 - it asks for vibration effect 0, for an effect code above 123, or for one that is not in `allowed_vibration_effects`;
 - it asks for a vibration effect without the play-once bit (128) in `vibration_modifier` while `allow_repeating_vibration` is false;
-- its `sequence` is not higher than the highest the node has seen from that `source_id` since `configure`;
+- its `sequence` is not higher than the highest the node has seen from that `source_id` since `configure`, or since the node last forgot that `source_id` to make room for a new one (see the 64 `source_id` rule above);
 - `hold` is negative;
 - it is stale or future-dated.
 
@@ -407,6 +417,12 @@ The node carries haptic commands to the glove and nothing else. It does not prov
 ## Diagnostics
 
 `glove_node` publishes one status on `/diagnostics` every second, named after the node. Its level is ERROR when a transition failed, the glove is not connected or the glove was lost, and WARN when more than one `source_id` has sent commands for this glove in the last second.
+
+When `configure` fails, the status message gives the reason. A glove that is not an IPN is named with the product line it reported, for example:
+
+```text
+refusing to configure: the glove 1234 reports product line 'EP'; only IPN gloves are supported
+```
 
 Its values: lifecycle state, connected, side, serial number, product line, service version, driver, active `source_id`s, commands accepted, commands rejected, last rejection reason, stale rejections, future-dated rejections, largest and last command age, expiries, driver write errors, seconds since the last accepted command, and the five build values below. The counts start again at `configure`.
 
